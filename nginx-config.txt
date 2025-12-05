@@ -1,0 +1,69 @@
+# ========================================
+# CONFIGURATION NGINX POUR VOTRE APPLICATION
+# ========================================
+# Ce fichier sera créé sur le serveur à : /etc/nginx/sites-available/mon-appli
+
+server {
+    # PORT D'ÉCOUTE
+    # 80 = port HTTP standard (comme quand vous tapez http://... dans le navigateur)
+    listen 80;
+    listen [::]:80;  # Pour IPv6 aussi
+    
+    # ADRESSE DU SERVEUR
+    # C'est l'IP de votre serveur AWS
+    server_name 15.237.185.178;
+    
+    # DOSSIER RACINE DE L'APPLICATION
+    # ⚠️ IMPORTANT : On pointe vers /public (pas la racine de Laravel)
+    # Pourquoi ? Parce que les autres dossiers (app/, config/, etc.) 
+    # contiennent du code source qu'on ne veut PAS exposer au public
+    root /var/www/mon-appli/public;
+    
+    # SÉCURITÉ : Headers pour protéger contre certaines attaques
+    add_header X-Frame-Options "SAMEORIGIN";      # Empêche l'affichage dans une iframe
+    add_header X-Content-Type-Options "nosniff";  # Empêche le navigateur de deviner le type de fichier
+    
+    # FICHIER PAR DÉFAUT
+    # Quand on va sur http://15.237.185.178/, on charge index.php
+    index index.php;
+    
+    # ENCODAGE DES CARACTÈRES
+    charset utf-8;
+    
+    # RÈGLE PRINCIPALE : Comment traiter les URLs
+    location / {
+        # try_files = "Essaie dans cet ordre :"
+        # 1. $uri = Cherche un fichier avec ce nom exact
+        # 2. $uri/ = Cherche un dossier avec ce nom
+        # 3. /index.php?$query_string = Sinon, envoie tout à index.php (le routeur de Laravel)
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+    
+    # FICHIERS SPÉCIAUX : pas besoin de les logger
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; }
+    
+    # SI ON NE TROUVE PAS LA PAGE : rediriger vers index.php
+    error_page 404 /index.php;
+    
+    # TRAITEMENT DES FICHIERS PHP
+    # Quand Nginx voit un fichier .php, il le passe à PHP-FPM pour l'exécuter
+    location ~ \.php$ {
+        # PHP-FPM = Le programme qui exécute le code PHP
+        # unix:/var/run/php/php8.2-fpm.sock = c'est l'adresse où PHP-FPM écoute
+        fastcgi_pass unix:/var/run/php/php8.2-fpm.sock;
+        
+        # SCRIPT_FILENAME = Dit à PHP quel fichier exécuter
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        
+        # Inclut les paramètres standards de FastCGI
+        include fastcgi_params;
+    }
+    
+    # SÉCURITÉ : Empêche l'accès aux fichiers cachés (commençant par .)
+    # Exemple : .env, .git, .htaccess
+    # Exception : .well-known (utilisé pour les certificats SSL)
+    location ~ /\.(?!well-known).* {
+        deny all;  # Interdit l'accès
+    }
+}
